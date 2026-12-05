@@ -258,8 +258,9 @@ def run_live_suite(test_dir: str = "tests") -> TestTracker:
 
 if __name__ == "__main__":
     os.makedirs("site", exist_ok=True)
+    threshold = float(os.getenv("RELEASE_THRESHOLD", "80.0"))
     tracker = run_live_suite("tests")
     with open("site/index.html", "w", encoding="utf-8") as f:
-        f.write(tracker.generate_dashboard(80.0))
+        f.write(tracker.generate_dashboard(threshold))
     print(tracker.export_json())
-    print("\nDashboard built successfully at site/index.html")
+    print(f"\nDashboard built successfully at site/index.html (Threshold: {threshold}%)")
