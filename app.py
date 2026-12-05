@@ -43,6 +43,20 @@ class TestTracker:
             "pass_rate": pass_rate,
         }
 
+    def filter_by_status(self, status: str):
+        """Filter recorded test results by status (PASS, FAIL, or SKIP)."""
+        normalized_status = status.strip().upper()
+        if normalized_status not in ("PASS", "FAIL", "SKIP"):
+            raise ValueError(f"Invalid status '{status}'. Must be PASS, FAIL, or SKIP.")
+        return [r for r in self.results if r["status"] == normalized_status]
+
+    def meets_release_gate(self, min_pass_rate: float = 80.0) -> bool:
+        """Check if the current pass rate meets or exceeds the release threshold."""
+        if not (0.0 <= min_pass_rate <= 100.0):
+            raise ValueError("Minimum pass rate must be between 0 and 100.")
+        summary = self.get_summary()
+        return summary["total"] > 0 and summary["pass_rate"] > min_pass_rate
+
     def export_json(self):
         """Export summary and detailed results as a formatted JSON string."""
         payload = {
