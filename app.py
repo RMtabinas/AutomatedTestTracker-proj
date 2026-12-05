@@ -1,7 +1,9 @@
 from datetime import datetime, timezone
 import json
 import os
+import time
 from typing import Dict, List
+import unittest
 
 
 class TestTracker:
@@ -209,14 +211,54 @@ class TestTracker:
 </html>"""
 
 
+class LiveTrackerTestResult(unittest.TestResult):
+    """Captures real unittest execution metrics directly into TestTracker."""
+
+    def __init__(self, tracker: TestTracker) -> None:
+        super().__init__()
+        self.tracker = tracker
+        self._start_times: Dict[str, float] = {}
+
+    def startTest(self, test) -> None:
+        super().startTest(test)
+        self._start_times[test.id()] = time.perf_counter()
+
+    def _elapsed_ms(self, test) -> float:
+        start = self._start_times.get(test.id(), time.perf_counter())
+        return round((time.perf_counter() - start) * 1000, 2)
+
+    def _label(self, test) -> str:
+        parts = test.id().split(".")
+        return f"{parts[0]}::{parts[-1]}" if len(parts) >= 2 else test.id()
+
+    def addSuccess(self, test) -> None:
+        super().addSuccess(test)
+        self.tracker.add_result(self._label(test), "PASS", self._elapsed_ms(test))
+
+    def addFailure(self, test, err) -> None:
+        super().addFailure(test, err)
+        self.tracker.add_result(self._label(test), "FAIL", self._elapsed_ms(test))
+
+    def addError(self, test, err) -> None:
+        super().addError(test, err)
+        self.tracker.add_result(self._label(test), "FAIL", self._elapsed_ms(test))
+
+    def addSkip(self, test, reason) -> None:
+        super().addSkip(test, reason)
+        self.tracker.add_result(self._label(test), "SKIP", self._elapsed_ms(test))
+
+
+def run_live_suite(test_dir: str = "tests") -> TestTracker:
+    """Discover and run all unit tests in test_dir, recording real outcomes."""
+    tracker = TestTracker()
+    suite = unittest.TestLoader().discover(start_dir=test_dir, pattern="test_*.py")
+    suite.run(LiveTrackerTestResult(tracker))
+    return tracker
+
+
 if __name__ == "__main__":
     os.makedirs("site", exist_ok=True)
-    tracker = TestTracker()
-    tracker.add_result("test_api_auth", "PASS", 120.5)
-    tracker.add_result("test_db_connection", "PASS", 85.0)
-    tracker.add_result("test_release_gate_boundary", "PASS", 42.3)
-    tracker.add_result("test_optional_webhook", "PASS", 31.4)
-    tracker.add_result("test_legacy_timeout", "FAIL", 310.0)
+    tracker = run_live_suite("tests")
     with open("site/index.html", "w", encoding="utf-8") as f:
         f.write(tracker.generate_dashboard(80.0))
     print(tracker.export_json())
